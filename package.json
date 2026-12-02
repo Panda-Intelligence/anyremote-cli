@@ -1,6 +1,6 @@
 {
   "name": "@panda-ai/anyremote",
-  "version": "0.3.3",
+  "version": "0.3.5",
   "description": "Connect a local computer to AnyRemote and expose it through MCP.",
   "type": "module",
   "license": "MIT",
@@ -43,7 +43,7 @@
     "open": "^11.0.4",
     "serialport": "^13.0.0",
     "sharp": "^0.35.5",
-    "ws": "^8.21.3"
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@anyremote/contracts": "workspace:*",
