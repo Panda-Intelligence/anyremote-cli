@@ -18,6 +18,14 @@ const COMPLETED_RESULT_RETENTION_MS = 60_000;
 const MAX_COMPLETED_RESULT_BYTES = 8 * 1024 * 1024;
 const SCREEN_CAPTURE_RESULT_RESERVATION_BYTES = 1_500_000;
 const MAX_ACTIVE_SCREEN_CAPTURES = 1;
+const LOCAL_CLOSE_REASONS = Object.freeze({
+  CONNECTION_TIMEOUT: "connection timeout",
+  HEARTBEAT_TIMEOUT: "heartbeat timeout",
+  HEARTBEAT_SEND_FAILED: "heartbeat send failed",
+  HELLO_SEND_FAILED: "hello send failed",
+  UNEXPECTED_HTTP_RESPONSE: "unexpected HTTP response",
+  CONNECTION_TERMINATED: "connection terminated",
+});
 
 function payloadHash(payload) {
   const comparable = {
@@ -87,6 +95,7 @@ export class DeviceAgent extends EventEmitter {
     this.activeScreenCaptures = 0;
     this.completedCleanupTimer = null;
     this.inFlight = new Set();
+    this.localCloseReasons = new WeakMap();
     // Nothing but the hello leaves the socket until the server has acked it:
     // the ack carries the connection epoch every later envelope must repeat.
     // Frames produced meanwhile (serial streams, results) wait here, bounded.
@@ -152,7 +161,7 @@ export class DeviceAgent extends EventEmitter {
     this.connectTimer = setTimeout(() => {
       if (this.socket !== socket) return;
       this.emit("error", new Error("WebSocket connection timed out"));
-      this.terminateSocket(socket);
+      this.terminateSocket(socket, LOCAL_CLOSE_REASONS.CONNECTION_TIMEOUT);
     }, this.connectTimeoutMs);
     socket.on("open", () => this.handleOpen(socket));
     socket.on("pong", () => this.handlePong(socket));
@@ -164,7 +173,10 @@ export class DeviceAgent extends EventEmitter {
         this.stop();
         this.emit("revoked");
       } else {
-        socket.terminate();
+        this.terminateSocket(
+          socket,
+          LOCAL_CLOSE_REASONS.UNEXPECTED_HTTP_RESPONSE,
+        );
       }
     });
     socket.on("close", (code, reason) =>
@@ -189,7 +201,7 @@ export class DeviceAgent extends EventEmitter {
         ...(sessions.length > 0 ? { sessions } : {}),
       })
     )
-      this.terminateSocket(socket);
+      this.terminateSocket(socket, LOCAL_CLOSE_REASONS.HELLO_SEND_FAILED);
   }
 
   handlePong(socket) {
@@ -205,7 +217,10 @@ export class DeviceAgent extends EventEmitter {
     this.socket = null;
     this.socketAlive = false;
     this.handshaken = false;
-    const reasonText = reason?.toString() ?? "";
+    const remoteReason = reason?.toString() ?? "";
+    const localReason = this.localCloseReasons.get(socket) ?? "";
+    this.localCloseReasons.delete(socket);
+    const reasonText = remoteReason || localReason;
     this.emit("disconnected", { code, reason: reasonText });
     // 1008 is also what the server uses for protocol slips ("invalid envelope",
     // "connection epoch conflict"); only an explicit revocation ends the agent.
@@ -234,14 +249,18 @@ export class DeviceAgent extends EventEmitter {
     }, delay);
   }
 
-  terminateSocket(socket) {
+  terminateSocket(
+    socket,
+    reason = LOCAL_CLOSE_REASONS.CONNECTION_TERMINATED,
+  ) {
     if (this.socket !== socket) return;
+    this.localCloseReasons.set(socket, reason);
     try {
       if (typeof socket.terminate === "function") socket.terminate();
       else socket.close();
     } catch (error) {
       this.emit("error", error);
-      this.handleClose(socket, 1006, "socket terminated");
+      this.handleClose(socket, 1006, "");
     }
   }
 
@@ -419,13 +438,16 @@ export class DeviceAgent extends EventEmitter {
         this.heartbeatTimer = setInterval(() => {
           if (this.socket !== socket || this.stopping) return;
           if (socket.readyState !== this.WebSocketImpl.OPEN) {
-            this.terminateSocket(socket);
+            this.terminateSocket(
+              socket,
+              LOCAL_CLOSE_REASONS.HEARTBEAT_SEND_FAILED,
+            );
             return;
           }
           if (typeof socket.ping === "function") {
             if (!this.socketAlive) {
               this.emit("error", new Error("WebSocket heartbeat timed out"));
-              this.terminateSocket(socket);
+              this.terminateSocket(socket, LOCAL_CLOSE_REASONS.HEARTBEAT_TIMEOUT);
               return;
             }
             this.socketAlive = false;
@@ -433,7 +455,10 @@ export class DeviceAgent extends EventEmitter {
               socket.ping();
             } catch (error) {
               this.emit("error", error);
-              this.terminateSocket(socket);
+              this.terminateSocket(
+                socket,
+                LOCAL_CLOSE_REASONS.HEARTBEAT_SEND_FAILED,
+              );
               return;
             }
           }
@@ -442,7 +467,10 @@ export class DeviceAgent extends EventEmitter {
               at: new Date().toISOString(),
             })
           )
-            this.terminateSocket(socket);
+            this.terminateSocket(
+              socket,
+              LOCAL_CLOSE_REASONS.HEARTBEAT_SEND_FAILED,
+            );
         }, this.heartbeatMs);
       }
       return;
