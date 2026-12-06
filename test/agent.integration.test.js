@@ -188,7 +188,7 @@ test("DeviceAgent replaces a half-open socket after missed pong and reconnects",
 
     terminate() {
       this.readyState = FakeSocket.CLOSED;
-      queueMicrotask(() => this.emit("close", 1006, "network lost"));
+      queueMicrotask(() => this.emit("close", 1006, ""));
     }
 
     close() {
@@ -219,6 +219,9 @@ test("DeviceAgent replaces a half-open socket after missed pong and reconnects",
     const connected = once(agent, "connected", {
       signal: AbortSignal.timeout(3000),
     });
+    const disconnected = new Promise((resolve) =>
+      agent.once("disconnected", resolve),
+    );
     agent.start();
     await connected;
     await new Promise((resolve, reject) => {
@@ -231,11 +234,13 @@ test("DeviceAgent replaces a half-open socket after missed pong and reconnects",
         resolve();
       });
     });
+    const disconnectedEvent = await disconnected;
     await new Promise((resolve) => setTimeout(resolve, 25));
     assert.equal(sockets.length, 2);
     assert.ok(sockets[0].pingCount >= 1);
     assert.ok(sockets[1].pingCount >= 1);
     assert.equal(agent.socket, sockets[1]);
+    assert.deepEqual(disconnectedEvent, { code: 1006, reason: "heartbeat timeout" });
   } finally {
     await agent.shutdown();
   }

@@ -143,10 +143,11 @@ test("1008 'invalid envelope' reconnects; only 1008 'device revoked' ends the ag
     await once(sockets[0], "open");
     sockets[0].ack("epoch-1");
     sockets[0].close(1008, "invalid envelope");
-    await once(agent, "disconnected");
+    const [disconnected] = await once(agent, "disconnected");
     assert.equal(revoked, 0);
     assert.equal(agent.shouldReconnect, true);
     assert.ok(agent.reconnectTimer, "a reconnect is scheduled");
+    assert.equal(disconnected.reason, "invalid envelope");
     assert.match(protocolErrors[0], /invalid envelope/);
     await eventually(() => sockets.length === 2);
     sockets[1].ack("epoch-2");

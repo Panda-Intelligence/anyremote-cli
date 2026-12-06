@@ -273,6 +273,44 @@ test("restored status waits for the server to accept the saved identity", async 
   noSecrets(run);
 });
 
+test("an accepted resumed hello followed by abnormal close does not authorize", async (t) => {
+  const f = await fixture(t);
+  const saved = f.saved();
+  await f.save(saved);
+  f.onHello = (socket, envelope, count) => {
+    if (count !== 1) return false;
+    socket.send(
+      JSON.stringify({
+        ...envelope,
+        payload: { accepted: true },
+      }),
+    );
+    setTimeout(() => socket.terminate(), 10);
+    return true;
+  };
+  const run = f.start();
+  await f.connected(run);
+  await until(() => f.hellos.length >= 2, "CLI did not reconnect", run);
+  assert.equal(f.count("/api/auth/device/code"), 0);
+  assert.equal(f.count("/api/devices/enroll"), 0);
+  assert.equal(f.upgrades.length, 2);
+  assert.ok(
+    f.upgrades.every(
+      (request) => request.authorization === `Bearer ${savedToken}`,
+    ),
+  );
+  assert.ok(
+    f.hellos.slice(0, 2).every(
+      (hello) => hello.payload.deviceToken === savedToken,
+    ),
+  );
+  assert.match(run.stdout, /"resumed": true/);
+  assert.match(run.stdout, /"code": 1006/);
+  assert.deepEqual(await finish(run, "SIGTERM"), { code: 0, signal: null });
+  assert.deepEqual(await f.read(), saved);
+  noSecrets(run);
+});
+
 test("--reauth explicitly rotates the saved device while preserving its name and preferences", async (t) => {
   const f = await fixture(t);
   const saved = f.saved();
