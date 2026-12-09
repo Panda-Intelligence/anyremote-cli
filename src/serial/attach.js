@@ -48,6 +48,8 @@ const UPGRADE_MESSAGES = {
   CONFIGURATION_ERROR:
     "Serial streaming is not enabled on the target device. Restart its CLI with --serial-allow.",
   VALIDATION_ERROR: "That device cannot be attached from this computer.",
+  PAYMENT_REQUIRED:
+    "Remote serial attach requires the Pro plan. Serial tools inside your chat client stay available on Free; upgrade in Billing to map a remote port locally.",
 };
 
 function toInteger(name, value) {
@@ -108,11 +110,14 @@ async function readUpgradeError(response) {
 
 function upgradeError(status, error) {
   const code = error?.code;
+  // 已知错误码用本地文案；未知错误码优先转述服务端说明，再退回通用提示。
   const message =
     (code && UPGRADE_MESSAGES[code]) ||
     (status === 401
       ? UPGRADE_MESSAGES.UNAUTHENTICATED
-      : `The relay refused the connection (HTTP ${status}).`);
+      : typeof error?.message === "string" && error.message.trim()
+        ? `The relay refused the connection (HTTP ${status}): ${error.message.trim()}`
+        : `The relay refused the connection (HTTP ${status}).`);
   const failure = new Error(message);
   failure.code = code ?? "UPGRADE_REFUSED";
   failure.status = status;

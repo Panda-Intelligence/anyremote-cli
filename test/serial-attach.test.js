@@ -576,6 +576,7 @@ test("status line reports rx/tx/bytesLost and a ping-based round trip estimate",
 for (const [status, code, pattern_] of [
   [401, "UNAUTHENTICATED", /Run `anyremote remote` on this machine again/],
   [429, "RATE_LIMITED", /concurrent serial session limit/],
+  [402, "PAYMENT_REQUIRED", /requires the Pro plan/],
   [404, "NOT_FOUND", /Device not found/],
 ]) {
   test(`a refused upgrade (${status} ${code}) becomes a clear error`, async () => {
