@@ -4,6 +4,7 @@
   "description": "Connect a local computer to AnyRemote and expose it through MCP.",
   "type": "module",
   "license": "MIT",
+  "homepage": "https://anyremote.dev",
   "repository": {
     "type": "git",
     "url": "https://github.com/Panda-Intelligence/anyremote-cli.git"

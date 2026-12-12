@@ -8,6 +8,13 @@ Updated November 26, 2026. Editor: Codex.
 
 The AnyRemote CLI runs on a computer you want to control. It receives MCP requests from AnyRemote and uses Node.js file and process APIs on that computer.
 
+## Learn more
+
+- [AnyRemote](https://anyremote.dev) — product overview and quick start
+- [Security](https://anyremote.dev/en/security) — how AnyRemote handles device access and data
+- [AnyRemote vs Desktop Commander](https://anyremote.dev/en/compare/desktop-commander) — an honest comparison, including where each tool fits
+- [ESP32 serial debugging with MCP](https://anyremote.dev/en/guides/esp32-serial-mcp) — read UART logs and reset a remote ESP32 board through MCP
+
 ## Requirements
 
 Run the published CLI with Node.js `>=20.9.0`. The repository's development scripts use Bun `1.3.11`.
