@@ -126,15 +126,15 @@ function help() {
       "  logout                     End the saved account session",
       "  connect                    Keep this computer connected",
       "  status                     Show saved connection status",
-      "  devices                    List connected devices",
+      "  devices                    List registered devices",
       "  revoke                     Revoke the saved device",
       "  disconnect                 Revoke a saved device (alias)",
       "  doctor                     Check local runtime",
       "  serial ports               List local serial ports and show which are allowed",
-      "  serial attach              Attach another computer's serial port locally (RFC2217, raw TCP, PTY)",
+      "  serial attach              Attach another computer's serial port locally (RFC2217, raw TCP, PTY; Pro plan)",
       "  version                    Show the CLI version",
       "",
-      "serial attach options (run `anyremote remote` on this computer first):",
+      "serial attach options (Pro plan; run `anyremote remote` on this computer first):",
       "      --device <id|name>      Computer that owns the serial port (ids always work; names need a saved login)",
       "      --path <port>           Serial port on that computer (must be allowed by its --serial-allow)",
       "      --baud <n> --data <5-8> --parity <none|even|odd|mark|space> --stop <1|1.5|2> --flow <none|rtscts|xonxoff>",
@@ -440,7 +440,16 @@ async function main(argv = process.argv.slice(2)) {
         });
       return print({ revoked: false, alreadyRevoked: true, deviceId: null });
     }
-    const result = await api.revokeDevice(deviceId);
+    const revokeApi =
+      !token &&
+      !cookie &&
+      sameOrigin &&
+      config.device?.id === deviceId &&
+      typeof config.deviceToken === "string" &&
+      config.deviceToken.trim().length > 0
+        ? new ApiClient({ baseUrl, token: config.deviceToken })
+        : api;
+    const result = await revokeApi.revokeDevice(deviceId);
     if (config.device?.id === deviceId)
       await saveConfig(clearConfigFields(config, ["device", "deviceToken"]), {
         env: process.env,

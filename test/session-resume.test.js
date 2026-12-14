@@ -120,6 +120,21 @@ async function fixture(t) {
       response.setHeader("set-auth-token", "new-account-token");
       return respond(response, 200, { user: { id: "test-user" } });
     }
+    if (
+      request.method === "DELETE" &&
+      request.url?.startsWith("/api/devices/")
+    ) {
+      if (request.headers.authorization === `Bearer ${savedToken}`)
+        return respond(response, 200, {
+          data: { revoked: true, deviceId: request.url.split("/").at(-1) },
+        });
+      return respond(response, 401, {
+        error: {
+          code: "UNAUTHENTICATED",
+          message: "Authentication is required.",
+        },
+      });
+    }
     return respond(response, 404, { error: "not_found" });
   });
   const sockets = new WebSocketServer({ noServer: true });
@@ -610,4 +625,18 @@ test("login cannot relabel device credentials onto a different origin", async (t
       noSecrets(run);
     });
   }
+});
+
+test("revoke authenticates with the saved deviceToken when no account session exists", async (t) => {
+  const f = await fixture(t);
+  await f.save(f.saved({ accessToken: undefined, sessionCookie: undefined }));
+  const run = f.start(["revoke"]);
+  assert.equal((await finish(run)).code, 0);
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.requests[0].path, "/api/devices/saved-device");
+  assert.equal(f.requests[0].authorization, `Bearer ${savedToken}`);
+  const stored = await f.read();
+  assert.equal(stored.device, undefined);
+  assert.equal(stored.deviceToken, undefined);
+  noSecrets(run);
 });
