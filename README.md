@@ -114,7 +114,7 @@ To create and install a package tarball, run:
 
 ```sh
 bun pm pack --destination artifacts
-bun install --global ./artifacts/panda-ai-anyremote-0.3.7.tgz
+bun install --global ./artifacts/panda-ai-anyremote-0.3.8.tgz
 ```
 
 The CLI repository includes the shared protocol contracts and uses the MIT License. The parent AnyRemote repository pins its CLI version through a Git submodule.
