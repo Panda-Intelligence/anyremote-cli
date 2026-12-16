@@ -1,0 +1,56 @@
+name: Bug report
+description: Report a bug in AnyRemote CLI, MCP tools, USB-serial, or the web console.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please do **not** include tokens, passwords, private keys, or sensitive file contents.
+        For account, billing, or security issues, email **support@pandacat.ai** instead.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - CLI (`@panda-ai/anyremote`)
+        - MCP tools (files / terminal / screen.capture)
+        - USB-serial (`serial.*` / `serial attach`)
+        - Web console / OAuth / Billing
+        - AI client connection (ChatGPT / Claude / Gemini)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the unexpected behavior and include any error code or Request ID.
+      placeholder: Expected X, but saw Y...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `npx @panda-ai/anyremote@latest ...`
+        2. Call tool ...
+        3. Observe error ...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Node.js version, CLI version (`npx @panda-ai/anyremote@latest --version`), and AI client.
+      placeholder: "macOS 15.3 / Node 22.12 / CLI 0.3.7 / Claude Web"
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or output (redacted)
+      render: text
+    validations:
+      required: false

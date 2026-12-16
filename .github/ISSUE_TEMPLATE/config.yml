@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Account, billing, or private support
+    url: https://anyremote.dev/en/support
+    about: Use our in-app feedback form or email support@pandacat.ai for private account, billing, or security questions.
+  - name: Quick Start & Documentation
+    url: https://anyremote.dev/en/quick-start
+    about: Setup instructions for ChatGPT, Claude, Gemini, and the AnyRemote CLI.

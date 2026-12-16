@@ -1,0 +1,40 @@
+name: Feature request
+description: Suggest an improvement or new capability for AnyRemote.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - CLI (`@panda-ai/anyremote`)
+        - MCP tools (files / terminal / screen.capture)
+        - USB-serial & embedded hardware
+        - Web console & device management
+        - AI client integrations
+        - Documentation / Localization
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow are you trying to complete, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how you would expect this to work.
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Additional context
+      description: Add examples, board models, client links, or workarounds.
+    validations:
+      required: false
