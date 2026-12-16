@@ -24,6 +24,9 @@ export class ApiClient {
   async request(path, { method = "GET", body, headers = {}, signal } = {}) {
     const response = await this.fetch(`${this.baseUrl}${path}`, {
       method,
+      // Requests carry Authorization / a hand-set cookie header; a redirect
+      // (especially 307/308 or https->http) must never replay them elsewhere.
+      redirect: "error",
       headers: {
         accept: "application/json",
         ...(body === undefined ? {} : { "content-type": "application/json" }),
@@ -60,6 +63,8 @@ export class ApiClient {
       `${this.baseUrl}/api/auth/sign-in/email`,
       {
         method: "POST",
+        // The body contains the password; never replay it via a redirect.
+        redirect: "error",
         headers: {
           accept: "application/json",
           "content-type": "application/json",

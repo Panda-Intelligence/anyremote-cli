@@ -44,6 +44,9 @@ export async function enrollRemoteDevice({
     signal?.throwIfAborted();
     const response = await fetchImpl(`${origin}${path}`, {
       method: "POST",
+      // Enrollment requests carry bearer/device codes; refuse redirects so
+      // they are never replayed to another origin or downgraded to http.
+      redirect: "error",
       headers: {
         "content-type": form
           ? "application/x-www-form-urlencoded"

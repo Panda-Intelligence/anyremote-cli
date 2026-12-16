@@ -24,3 +24,22 @@ test("pairing defaults to the package version and preserves overrides", async ()
     [CLI_VERSION, "9.8.7-custom"],
   );
 });
+
+test("credentialed requests refuse redirects", async () => {
+  const inits = [];
+  const client = new ApiClient({
+    baseUrl: "https://app.example.test",
+    token: "secret-token",
+    cookie: "session=secret",
+    fetchImpl: async (_url, init) => {
+      inits.push(init);
+      return Response.json({ data: {} });
+    },
+  });
+
+  await client.listDevices();
+  await client.login({ email: "a@example.com", password: "secret" });
+
+  assert.equal(inits.length, 2);
+  for (const init of inits) assert.equal(init.redirect, "error");
+});
