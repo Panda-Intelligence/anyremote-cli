@@ -215,3 +215,10 @@ test("remote retries a revoked saved device as a replacement enrollment", async 
   );
   assert.equal(enrolled.device.id, "device-1");
 });
+
+test("enrollment requests refuse redirects", async () => {
+  const f = fixture();
+  await enrollRemoteDevice(f.options);
+  assert.ok(f.calls.length >= 3);
+  for (const call of f.calls) assert.equal(call.init.redirect, "error");
+});
