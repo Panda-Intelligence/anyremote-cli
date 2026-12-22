@@ -126,6 +126,8 @@ export class DeviceAgent extends EventEmitter {
     this.socket = null;
     this.socketAlive = false;
     this.handshaken = false;
+    this.pendingSends = [];
+    this.pendingSendBytes = 0;
     if (socket) {
       // 对端不回应 close 时，不能让 WebSocket 的默认长超时拖住 CLI 退出。
       const deadline = setTimeout(() => socket.terminate(), 1000);
@@ -249,10 +251,7 @@ export class DeviceAgent extends EventEmitter {
     }, delay);
   }
 
-  terminateSocket(
-    socket,
-    reason = LOCAL_CLOSE_REASONS.CONNECTION_TERMINATED,
-  ) {
+  terminateSocket(socket, reason = LOCAL_CLOSE_REASONS.CONNECTION_TERMINATED) {
     if (this.socket !== socket) return;
     this.localCloseReasons.set(socket, reason);
     try {
@@ -265,8 +264,13 @@ export class DeviceAgent extends EventEmitter {
   }
 
   send(type, requestId, payload) {
-    if (!this.socket || this.socket.readyState !== this.WebSocketImpl.OPEN)
+    if (!this.socket || this.socket.readyState !== this.WebSocketImpl.OPEN) {
+      // Buffer completed tool results while reconnecting so a transient 1006
+      // right as execution finishes does not silently drop the result frame.
+      if (type === "result" && !this.stopping && this.shouldReconnect)
+        return this.defer(type, requestId, payload);
       return false;
+    }
     if (type !== "hello" && !this.handshaken)
       return this.defer(type, requestId, payload);
     const envelope = {
@@ -281,16 +285,27 @@ export class DeviceAgent extends EventEmitter {
       this.socket.send(JSON.stringify(envelope));
       return true;
     } catch {
+      if (type === "result" && !this.stopping && this.shouldReconnect)
+        return this.defer(type, requestId, payload);
       return false;
     }
   }
 
   /** Queue an envelope until the hello ack; oldest stream frames give way when full. */
-  defer(type, requestId, payload) {
+  defer(type, requestId, payload, expiresAt = null) {
     const bytes = JSON.stringify(payload ?? null).length;
     if (bytes > PENDING_SEND_MAX_BYTES) {
       this.droppedWhileConnecting += 1;
       return false;
+    }
+    if (type === "result") {
+      const existingIndex = this.pendingSends.findIndex(
+        (entry) => entry.type === "result" && entry.requestId === requestId,
+      );
+      if (existingIndex >= 0) {
+        const [existing] = this.pendingSends.splice(existingIndex, 1);
+        this.pendingSendBytes -= existing.bytes;
+      }
     }
     while (
       this.pendingSends.length > 0 &&
@@ -308,7 +323,16 @@ export class DeviceAgent extends EventEmitter {
       this.pendingSendBytes -= dropped.bytes;
       this.droppedWhileConnecting += 1;
     }
-    this.pendingSends.push({ type, requestId, payload, bytes });
+    const entryExpiresAt =
+      expiresAt ??
+      (type === "result" ? Date.now() + COMPLETED_RESULT_RETENTION_MS : null);
+    this.pendingSends.push({
+      type,
+      requestId,
+      payload,
+      bytes,
+      expiresAt: entryExpiresAt,
+    });
     this.pendingSendBytes += bytes;
     return true;
   }
@@ -317,8 +341,26 @@ export class DeviceAgent extends EventEmitter {
     const pending = this.pendingSends;
     this.pendingSends = [];
     this.pendingSendBytes = 0;
-    for (const entry of pending) {
-      if (!this.send(entry.type, entry.requestId, entry.payload)) break;
+    const now = Date.now();
+    for (let i = 0; i < pending.length; i += 1) {
+      const entry = pending[i];
+      if (entry.expiresAt && entry.expiresAt <= now) continue;
+      if (!this.send(entry.type, entry.requestId, entry.payload)) {
+        if (!this.stopping && this.shouldReconnect) {
+          for (let j = i + 1; j < pending.length; j += 1) {
+            const remaining = pending[j];
+            if (remaining.type !== "result") continue;
+            if (remaining.expiresAt && remaining.expiresAt <= now) continue;
+            this.defer(
+              remaining.type,
+              remaining.requestId,
+              remaining.payload,
+              remaining.expiresAt,
+            );
+          }
+        }
+        break;
+      }
     }
   }
 
@@ -447,7 +489,10 @@ export class DeviceAgent extends EventEmitter {
           if (typeof socket.ping === "function") {
             if (!this.socketAlive) {
               this.emit("error", new Error("WebSocket heartbeat timed out"));
-              this.terminateSocket(socket, LOCAL_CLOSE_REASONS.HEARTBEAT_TIMEOUT);
+              this.terminateSocket(
+                socket,
+                LOCAL_CLOSE_REASONS.HEARTBEAT_TIMEOUT,
+              );
               return;
             }
             this.socketAlive = false;

@@ -160,3 +160,179 @@ test("1008 'invalid envelope' reconnects; only 1008 'device revoked' ends the ag
     agent.stop();
   }
 });
+
+test("result frames produced while socket is null after 1006 are buffered and flushed on reconnect", async () => {
+  const sockets = [];
+  let releaseTool;
+  const toolFinished = new Promise((resolve) => {
+    releaseTool = resolve;
+  });
+  const agent = new DeviceAgent({
+    apiClient: { connectUrl: () => "ws://test" },
+    deviceId: "dev-1",
+    deviceToken: "token",
+    executor: {
+      capabilities: () => ["serial"],
+      serialSessions: () => [],
+      execute: async () => {
+        await toolFinished;
+        return { pid: 42, started: true };
+      },
+    },
+    WebSocketImpl: class extends SlowHelloSocket {
+      constructor() {
+        super();
+        sockets.push(this);
+      }
+    },
+    heartbeatMs: 60_000,
+  });
+  agent.on("error", () => {});
+  try {
+    agent.start();
+    await once(sockets[0], "open");
+    sockets[0].ack("epoch-1");
+
+    // Server dispatches a side-effect tool on epoch-1.
+    const requestHandled = once(agent, "request");
+    sockets[0].emit(
+      "message",
+      JSON.stringify({
+        version: PROTOCOL_VERSION,
+        type: "request",
+        requestId: "req-write-1006",
+        deviceId: "dev-1",
+        connectionEpoch: "epoch-1",
+        payload: {
+          tool: "process.start",
+          arguments: { command: "echo", args: ["ok"] },
+          deadline: new Date(Date.now() + 30_000).toISOString(),
+        },
+      }),
+    );
+
+    // 1006 drops the socket BEFORE execution completes.
+    sockets[0].terminate();
+    await once(agent, "disconnected");
+    assert.equal(agent.socket, null);
+    assert.equal(
+      agent.send("heartbeat", "hb-1", { at: new Date().toISOString() }),
+      false,
+      "heartbeats are never buffered while disconnected",
+    );
+
+    // Tool finishes while this.socket === null (during reconnect backoff).
+    releaseTool();
+    await requestHandled;
+    assert.equal(agent.pendingSends.length, 1);
+    assert.equal(agent.pendingSends[0].type, "result");
+    assert.equal(agent.pendingSends[0].requestId, "req-write-1006");
+
+    // Reconnect completes and hello is acked with epoch-2.
+    await eventually(() => sockets.length === 2);
+    sockets[1].ack("epoch-2");
+    const flushed = sockets[1].sent.find(
+      (entry) =>
+        entry.type === "result" && entry.requestId === "req-write-1006",
+    );
+    assert.ok(flushed, "buffered result frame is flushed on reconnect");
+    assert.equal(flushed.connectionEpoch, "epoch-2");
+    assert.equal(flushed.payload.status, "success");
+    assert.deepEqual(flushed.payload.output, { pid: 42, started: true });
+    assert.equal(agent.pendingSends.length, 0);
+  } finally {
+    agent.stop();
+  }
+});
+
+test("result frames whose socket.send throws are buffered and delivered after reconnect", async () => {
+  const sockets = [];
+  const agent = createAgent(sockets);
+  try {
+    agent.start();
+    await once(sockets[0], "open");
+    sockets[0].ack("epoch-1");
+
+    // Simulate a half-open socket throwing right as a result is written.
+    sockets[0].send = () => {
+      throw new Error("EPIPE");
+    };
+    assert.equal(
+      agent.send("result", "req-epipe", {
+        status: "success",
+        output: { ok: 1 },
+      }),
+      true,
+    );
+    assert.equal(agent.pendingSends.length, 1);
+
+    sockets[0].terminate();
+    await once(agent, "disconnected");
+    await eventually(() => sockets.length === 2);
+    sockets[1].ack("epoch-2");
+
+    const flushed = sockets[1].sent.find(
+      (entry) => entry.type === "result" && entry.requestId === "req-epipe",
+    );
+    assert.ok(flushed);
+    assert.equal(flushed.connectionEpoch, "epoch-2");
+    assert.equal(agent.pendingSends.length, 0);
+  } finally {
+    agent.stop();
+  }
+});
+
+test("expired buffered results are skipped on flush and stop() clears pendingSends", async () => {
+  const sockets = [];
+  const agent = createAgent(sockets);
+  try {
+    agent.start();
+    await once(sockets[0], "open");
+    sockets[0].ack("epoch-1");
+    sockets[0].terminate();
+    await once(agent, "disconnected");
+
+    assert.equal(
+      agent.defer(
+        "result",
+        "req-stale",
+        { status: "success" },
+        Date.now() - 10,
+      ),
+      true,
+    );
+    assert.equal(
+      agent.send("result", "req-fresh", { status: "success" }),
+      true,
+    );
+    await eventually(() => sockets.length === 2);
+    sockets[1].ack("epoch-2");
+
+    assert.equal(
+      sockets[1].sent.some((entry) => entry.requestId === "req-stale"),
+      false,
+      "expired result is not flushed",
+    );
+    assert.equal(
+      sockets[1].sent.some((entry) => entry.requestId === "req-fresh"),
+      true,
+      "fresh result is flushed",
+    );
+
+    sockets[1].terminate();
+    await once(agent, "disconnected");
+    assert.equal(
+      agent.send("result", "req-before-stop", { status: "success" }),
+      true,
+    );
+    assert.equal(agent.pendingSends.length, 1);
+    agent.stop();
+    assert.equal(agent.pendingSends.length, 0);
+    assert.equal(
+      agent.send("result", "req-after-stop", { status: "success" }),
+      false,
+    );
+  } finally {
+    agent.stop();
+  }
+});
