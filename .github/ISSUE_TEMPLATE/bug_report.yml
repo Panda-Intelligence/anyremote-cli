@@ -44,7 +44,7 @@ body:
     attributes:
       label: Environment
       description: OS, Node.js version, CLI version (`npx @panda-ai/anyremote@latest --version`), and AI client.
-      placeholder: "macOS 15.3 / Node 22.12 / CLI 0.3.8 / Claude Web"
+      placeholder: "macOS 15.3 / Node 22.12 / CLI 0.3.9 / Claude Web"
     validations:
       required: false
   - type: textarea
