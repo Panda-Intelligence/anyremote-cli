@@ -42,6 +42,8 @@ If saved credentials are rejected before the first successful connection, `remot
 
 Both commands reconnect after a temporary network or server failure without asking for approval, clearing valid credentials, or replaying requests. While waiting for the server's hello reply, serial stream frames and results are held back (at most 256 entries or 1 MB; the oldest stream frames are dropped first and reported as `droppedWhileConnecting` on the connected line) and sent after the new connection epoch is known. A non-revocation policy close also reconnects. Press Ctrl+C, send SIGTERM, or revoke the device to disconnect. The CLI stops process tasks that it started when it exits. It does not install a background service or configure startup at login.
 
+Run one CLI instance per device ID. Multiple MCP clients can share that connection. If you start another instance with the same ID, the newer connection takes over. The previous CLI exits, stops its managed processes, and closes its serial sessions. The saved credentials remain available for your next start.
+
 ## Device names
 
 The CLI chooses a device name from the operating system. On macOS it reads ComputerName. On Linux it tries the pretty hostname. On Windows it uses the host name. If a lookup fails, the CLI falls back to the host name and then a platform default.
@@ -114,7 +116,7 @@ To create and install a package tarball, run:
 
 ```sh
 bun pm pack --destination artifacts
-bun install --global ./artifacts/panda-ai-anyremote-0.3.9.tgz
+bun install --global ./artifacts/panda-ai-anyremote-0.3.10.tgz
 ```
 
 The CLI repository includes the shared protocol contracts and uses the MIT License. The parent AnyRemote repository pins its CLI version through a Git submodule.

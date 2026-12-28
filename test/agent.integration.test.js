@@ -99,7 +99,7 @@ test("DeviceAgent stops on rejected device credentials instead of reconnecting",
   }
 });
 
-test("DeviceAgent reconnects after a transient socket close", async () => {
+test("DeviceAgent reconnects after a 1012 service restart and keeps its processes", async () => {
   const server = new WebSocketServer({ port: 0 });
   await once(server, "listening");
   const executor = new LocalToolExecutor();
@@ -126,7 +126,11 @@ test("DeviceAgent reconnects after a transient socket close", async () => {
     const second = once(server, "connection", {
       signal: AbortSignal.timeout(3000),
     });
+    const disconnected = once(agent, "disconnected");
     socket.close(1012, "temporary restart");
+    assert.deepEqual(await disconnected, [
+      { code: 1012, reason: "temporary restart" },
+    ]);
     const [reconnected] = await second;
     const [reconnectedHelloRaw] = await once(reconnected, "message");
     const reconnectedHello = JSON.parse(reconnectedHelloRaw.toString("utf8"));
@@ -240,7 +244,10 @@ test("DeviceAgent replaces a half-open socket after missed pong and reconnects",
     assert.ok(sockets[0].pingCount >= 1);
     assert.ok(sockets[1].pingCount >= 1);
     assert.equal(agent.socket, sockets[1]);
-    assert.deepEqual(disconnectedEvent, { code: 1006, reason: "heartbeat timeout" });
+    assert.deepEqual(disconnectedEvent, {
+      code: 1006,
+      reason: "heartbeat timeout",
+    });
   } finally {
     await agent.shutdown();
   }

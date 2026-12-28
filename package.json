@@ -1,6 +1,6 @@
 {
   "name": "@panda-ai/anyremote",
-  "version": "0.3.9",
+  "version": "0.3.10",
   "description": "Connect a local computer to AnyRemote and expose it through MCP.",
   "type": "module",
   "license": "MIT",
