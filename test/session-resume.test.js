@@ -315,9 +315,9 @@ test("an accepted resumed hello followed by abnormal close does not authorize", 
     ),
   );
   assert.ok(
-    f.hellos.slice(0, 2).every(
-      (hello) => hello.payload.deviceToken === savedToken,
-    ),
+    f.hellos
+      .slice(0, 2)
+      .every((hello) => hello.payload.deviceToken === savedToken),
   );
   assert.match(run.stdout, /"resumed": true/);
   assert.match(run.stdout, /"code": 1006/);
@@ -498,6 +498,57 @@ test("revocation after a successful resumed hello is terminal", async (t) => {
   assert.equal(stored.deviceToken, undefined);
   assert.equal(stored.device.id, "saved-device");
   noSecrets(run);
+});
+
+test("a newer CLI takes over without a reconnect loop or loss of saved credentials", async (t) => {
+  const f = await fixture(t);
+  const saved = f.saved();
+  await f.save(saved);
+  const first = f.start();
+  await f.connected(first);
+  const [oldSocket] = f.sockets.clients;
+  // 未触发执行器清理时，子进程会阻止旧 CLI 正常退出。
+  const result = once(oldSocket, "message", {
+    signal: AbortSignal.timeout(5000),
+  });
+  oldSocket.send(
+    JSON.stringify({
+      ...f.hellos[0],
+      type: "request",
+      requestId: "before-takeover",
+      payload: {
+        tool: "process.start",
+        arguments: {
+          command: process.execPath,
+          args: ["-e", "setTimeout(() => {}, 30000)"],
+          waitMs: 0,
+        },
+        deadline: new Date(Date.now() + 5000).toISOString(),
+      },
+    }),
+  );
+  const [raw] = await result;
+  const { payload } = JSON.parse(raw.toString());
+  assert.equal(payload.status, "success");
+  assert.equal(payload.output.running, true);
+
+  f.onHello = () => {
+    oldSocket.close(1012, "replaced by a newer connection");
+  };
+  const second = f.start(["connect"]);
+  await f.connected(second);
+  assert.deepEqual(await finish(first), { code: 0, signal: null });
+  assert.match(first.stdout, /replaced by a newer connection/);
+  assert.equal(second.result, null);
+  assert.equal(f.sockets.clients.size, 1);
+  const [newSocket] = f.sockets.clients;
+  newSocket.close(1012, "replaced by a newer connection");
+  assert.deepEqual(await finish(second), { code: 0, signal: null });
+  assert.equal(f.upgrades.length, 2);
+  assert.equal(f.requests.length, 0);
+  assert.deepEqual(await f.read(), saved);
+  noSecrets(first);
+  noSecrets(second);
 });
 
 test("temporary transport failures preserve credentials and do not request authorization", async (t) => {

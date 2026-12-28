@@ -161,6 +161,37 @@ test("1008 'invalid envelope' reconnects; only 1008 'device revoked' ends the ag
   }
 });
 
+test("only an explicit 1012 takeover stops the agent, even before hello acceptance", async () => {
+  const sockets = [];
+  const agent = createAgent(sockets);
+  const terminal = [];
+  agent.on("replaced", () => terminal.push("replaced"));
+  agent.on("revoked", () => terminal.push("revoked"));
+  const reason = "replaced by a newer connection";
+  try {
+    agent.start();
+    await once(sockets[0], "open");
+    sockets[0].close(1001, reason);
+    await once(agent, "disconnected");
+    assert.deepEqual(terminal, []);
+    assert.ok(agent.reconnectTimer);
+    await eventually(() => sockets.length === 2);
+    sockets[0].emit("close", 1012, reason);
+    assert.equal(agent.socket, sockets[1]);
+    assert.deepEqual(terminal, []);
+    assert.ok(agent.send("result", "r1", { ok: true }));
+    sockets[1].close(1012, Buffer.from(reason));
+    await once(agent, "disconnected");
+    assert.deepEqual(terminal, ["replaced"]);
+    assert.equal(agent.shouldReconnect, false);
+    assert.equal(agent.reconnectTimer, null);
+    assert.equal(agent.connectTimer, null);
+    assert.equal(agent.pendingSends.length, 0);
+  } finally {
+    agent.stop();
+  }
+});
+
 test("result frames produced while socket is null after 1006 are buffered and flushed on reconnect", async () => {
   const sockets = [];
   let releaseTool;

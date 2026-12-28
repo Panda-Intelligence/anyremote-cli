@@ -245,18 +245,20 @@ async function runDeviceSession({
 
     const revoked = await new Promise((resolve, reject) => {
       const cleanup = () => {
-        signal.removeEventListener("abort", onAbort);
+        signal.removeEventListener("abort", onStop);
+        agent.off("replaced", onStop);
         agent.off("revoked", onRevoked);
       };
       const finish = (wasRevoked) => {
         cleanup();
         resolve(wasRevoked);
       };
-      const onAbort = () => finish(false);
+      const onStop = () => finish(false);
       const onRevoked = () => finish(true);
-      signal.addEventListener("abort", onAbort, { once: true });
+      signal.addEventListener("abort", onStop, { once: true });
+      agent.once("replaced", onStop);
       agent.once("revoked", onRevoked);
-      if (signal.aborted) return onAbort();
+      if (signal.aborted) return onStop();
       try {
         agent.start();
       } catch (error) {

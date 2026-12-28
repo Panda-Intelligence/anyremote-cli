@@ -224,6 +224,12 @@ export class DeviceAgent extends EventEmitter {
     this.localCloseReasons.delete(socket);
     const reasonText = remoteReason || localReason;
     this.emit("disconnected", { code, reason: reasonText });
+    // 服务重启也会发 1012，只有明确的设备接管才终止重连。
+    if (code === 1012 && remoteReason === "replaced by a newer connection") {
+      this.stop();
+      this.emit("replaced");
+      return;
+    }
     // 1008 is also what the server uses for protocol slips ("invalid envelope",
     // "connection epoch conflict"); only an explicit revocation ends the agent.
     if (code === 1008 && /revoke/i.test(reasonText)) {
